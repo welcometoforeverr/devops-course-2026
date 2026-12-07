@@ -1,0 +1,23 @@
+---
+- name: Pull requested image before changing the service
+  community.docker.docker_image:
+    name: "{{ app_image }}"
+    tag: "{{ app_tag }}"
+    source: pull
+    force_source: false
+- name: Run application on loopback
+  community.docker.docker_container:
+    name: "{{ app_container_name }}"
+    image: "{{ app_image }}:{{ app_tag }}"
+    state: started
+    restart_policy: unless-stopped
+    published_ports:
+      - "127.0.0.1:{{ app_host_port }}:{{ app_internal_port }}"
+- name: Check direct /health response
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_host_port }}/health"
+    return_content: true
+  register: app_health
+  until: app_health.status == 200 and (app_health.json.status | default('')) == 'ok'
+  retries: 12
+  delay: 2
