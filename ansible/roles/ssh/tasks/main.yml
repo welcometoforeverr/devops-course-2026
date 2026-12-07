@@ -1,0 +1,52 @@
+---
+- name: Create automation user
+  ansible.builtin.user:
+    name: devops
+    shell: /bin/bash
+    groups: [sudo, docker]
+    append: true
+    create_home: true
+- name: Authorize controller public key
+  ansible.posix.authorized_key:
+    user: devops
+    key: "{{ lookup('ansible.builtin.file', '~/.ssh/devops_vm.pub') }}"
+- name: Allow non-interactive sudo for automation
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-devops
+    content: "devops ALL=(ALL) NOPASSWD:ALL
+"
+    mode: '0440'
+    validate: '/usr/sbin/visudo -cf %s'
+- name: Harden SSH after enabling key access
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-ansible-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: '/usr/sbin/sshd -t -f %s'
+    content: |
+      PubkeyAuthentication yes
+      PasswordAuthentication no
+      PermitRootLogin no
+      KbdInteractiveAuthentication no
+      MaxAuthTries 3
+  notify: Reload sshd
+- name: Allow SSH before enabling UFW
+  community.general.ufw:
+    rule: limit
+    port: '22'
+    proto: tcp
+- name: Allow HTTP
+  community.general.ufw:
+    rule: allow
+    port: '80'
+    proto: tcp
+- name: Allow outbound traffic
+  community.general.ufw:
+    direction: outgoing
+    policy: allow
+- name: Enable UFW with default incoming deny
+  community.general.ufw:
+    direction: incoming
+    policy: deny
+    state: enabled

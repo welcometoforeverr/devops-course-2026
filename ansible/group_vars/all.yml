@@ -1,0 +1,6 @@
+---
+app_image: ghcr.io/welcometoforeverr/devops-ci-app
+app_tag: "fcf8fb1c5bd1fe4374a032ab3232e917ca8aec96"
+app_container_name: devops-ci-app
+app_host_port: 5000
+app_internal_port: 5000

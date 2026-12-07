@@ -1,0 +1,36 @@
+---
+- name: Verify configured host
+  hosts: vm
+  become: true
+  tasks:
+    - name: Check effective SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ssh_check
+      changed_when: false
+    - name: Read current container state
+      community.docker.docker_container_info:
+        name: "{{ app_container_name }}"
+      register: app_info
+    - name: Verify key-only SSH and running container
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in ssh_check.stdout_lines"
+          - "'permitrootlogin no' in ssh_check.stdout_lines"
+          - app_info.exists
+          - app_info.container.State.Running
+          - app_info.container.HostConfig.PortBindings['5000/tcp'][0].HostIp == '127.0.0.1'
+    - name: Read direct health endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_host_port }}/health"
+        return_content: true
+      register: app_health
+    - name: Read proxied health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1/health
+        return_content: true
+      register: nginx_health
+    - name: Assert health payloads match
+      ansible.builtin.assert:
+        that:
+          - app_health.json.status == 'ok'
+          - nginx_health.json.status == 'ok'
